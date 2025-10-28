@@ -1,0 +1,91 @@
+import zipfile
+
+# Define the HTML content
+html_content = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Water Tank Level & Consumption Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body { font-family: Arial, sans-serif; background: linear-gradient(to bottom, #e6f2ff, #ffffff); margin: 0; padding: 20px; color: #003366; }
+  h1 { text-align: center; }
+  .container { max-width: 900px; margin: auto; background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+  .tank { position: relative; width: 100%; height: 220px; background: #d9eaff; border: 2px solid #003366; border-radius: 16px; overflow: hidden; margin-bottom: 10px; }
+  .water { position: absolute; bottom: 0; width: 100%; background: linear-gradient(to top, rgba(0,102,204,0.8), rgba(0,102,204,0.4), transparent); animation: wave 6s infinite linear; }
+  .wave2 { animation: wave2 8s infinite linear; opacity: 0.6; }
+  @keyframes wave { 0% { clip-path: polygon(0% 60%, 25% 55%, 50% 60%, 75% 55%, 100% 60%, 100% 100%, 0% 100%); } 50% { clip-path: polygon(0% 55%, 25% 60%, 50% 55%, 75% 60%, 100% 55%, 100% 100%, 0% 100%); } 100% { clip-path: polygon(0% 60%, 25% 55%, 50% 60%, 75% 55%, 100% 60%, 100% 100%, 0% 100%); } }
+  @keyframes wave2 { 0% { clip-path: polygon(0% 65%, 25% 60%, 50% 65%, 75% 60%, 100% 65%, 100% 100%, 0% 100%); } 50% { clip-path: polygon(0% 60%, 25% 65%, 50% 60%, 75% 65%, 100% 60%, 100% 100%, 0% 100%); } 100% { clip-path: polygon(0% 65%, 25% 60%, 50% 65%, 75% 60%, 100% 65%, 100% 100%, 0% 100%); } }
+  .bubble { position: absolute; bottom: 0; background: rgba(255,255,255,0.8); border-radius: 50%; animation: rise 6s infinite ease-in; pointer-events: none; }
+  @keyframes rise { 0% { transform: translateY(100%); opacity: 0.8; } 100% { transform: translateY(-220px); opacity: 0; } }
+  .stats { text-align: center; margin-bottom: 10px; }
+  #daysRemaining { font-weight: bold; font-size: 18px; margin-bottom: 20px; transition: color 0.5s ease; }
+  input[type=range] { width: 60%; margin-top: 5px; }
+</style>
+</head>
+<body>
+<h1>💧 Water Tank Level & Daily Consumption</h1>
+<div class="container">
+  <div class="tank" id="tank">
+    <div class="water wave1" id="wave1"></div>
+    <div class="water wave2" id="wave2"></div>
+  </div>
+  <div class="stats">
+    <h3>Tank Capacity: <span id="tankCapacity"></span></h3>
+    <h3>Current Level: <span id="currentLevel"></span></h3>
+    <label for="waterLevelInput">Adjust Water Level (%): </label>
+    <input type="range" id="waterLevelInput" min="0" max="100" value="68">
+  </div>
+  <div id="daysRemaining">Days Remaining: 0</div>
+  <div class="barChart">
+    <canvas id="consumptionChart"></canvas>
+  </div>
+</div>
+<script>
+const tankCapacityLitres = 10000; 
+const tankCapacityGallons = tankCapacityLitres * 0.264172;
+const dailyData = {
+  Monday: { Laundry: 320.45, Kitchen: 250.12, Garden: 410.35, Shower: 390.22 },
+  Tuesday: { Laundry: 280.13, Kitchen: 235.58, Garden: 350.65, Shower: 370.09 },
+  Wednesday: { Laundry: 300.77, Kitchen: 245.90, Garden: 420.50, Shower: 360.75 },
+  Thursday: { Laundry: 270.25, Kitchen: 260.15, Garden: 375.80, Shower: 355.62 },
+  Friday: { Laundry: 310.56, Kitchen: 240.30, Garden: 390.40, Shower: 380.50 },
+  Saturday: { Laundry: 350.92, Kitchen: 270.50, Garden: 450.25, Shower: 400.88 },
+  Sunday: { Laundry: 295.68, Kitchen: 255.77, Garden: 380.10, Shower: 365.33 }
+};
+function litresToGallons(litres) { return litres * 0.264172; }
+const totalDailyUsage = Object.values(dailyData).reduce((sum, day) => sum + Object.values(day).reduce((a,b)=>a+b,0)/7,0);
+function getDaysColor(days) { if(days<7) return 'red'; if(days<14) return 'orange'; return 'green'; }
+function updateWaterLevel(percent){
+  const litresRemaining=(tankCapacityLitres*percent)/100;
+  const gallonsRemaining=litresToGallons(litresRemaining);
+  document.getElementById("currentLevel").innerText=`${litresRemaining.toFixed(2)} L (${gallonsRemaining.toFixed(2)} US gal)`;
+  const height=(percent/100)*220;
+  document.getElementById("wave1").style.height=height+"px";
+  document.getElementById("wave2").style.height=height+"px";
+  const daysRemaining = totalDailyUsage>0? litresRemaining/totalDailyUsage:0;
+  const daysElem = document.getElementById("daysRemaining");
+  daysElem.innerText=`Days Remaining: ${daysRemaining.toFixed(2)}`;
+  daysElem.style.color=getDaysColor(daysRemaining);
+}
+document.getElementById("tankCapacity").innerText=`${tankCapacityLitres.toFixed(2)} L (${tankCapacityGallons.toFixed(2)} US gal)`;
+updateWaterLevel(document.getElementById("waterLevelInput").value);
+document.getElementById("waterLevelInput").addEventListener("input",(e)=>updateWaterLevel(e.target.value));
+function createBubbles(container,count){container.querySelectorAll(".bubble").forEach(b=>b.remove());for(let i=0;i<count;i++){const bubble=document.createElement("div");const size=Math.random()*14+4;const speed=4+Math.random()*6;const opacity=0.5+Math.random()*0.5;bubble.className="bubble";bubble.style.width=`${size}px`;bubble.style.height=`${size}px`;bubble.style.left=`${Math.random()*100}%`;bubble.style.animationDuration=`${speed}s`;bubble.style.animationDelay=`${Math.random()*3}s`;bubble.style.opacity=opacity;container.appendChild(bubble);}};
+createBubbles(document.getElementById("tank"),25);
+const labels=Object.keys(dailyData);
+const categories=Object.keys(dailyData[labels[0]]);
+const datasets=categories.map(category=>({label:category,data:labels.map(day=>dailyData[day][category].toFixed(2)),borderWidth:1,backgroundColor:`hsl(${Math.random()*360},70%,60%)`}));
+const ctx=document.getElementById("consumptionChart").getContext("2d");
+new Chart(ctx,{type:'bar',data:{labels,datasets},options:{responsive:true,scales:{y:{beginAtZero:true,title:{display:true,text:'Litres Consumed'}}},plugins:{legend:{position:'top'},title:{display:true,text:'Daily Water Consumption by Category'}}}});
+</script>
+</body>
+</html>"""
+
+# Create the ZIP file
+zip_path = '/mnt/data/water_tank_calculator.zip'
+with zipfile.ZipFile(zip_path, 'w') as zipf:
+    zipf.writestr('index.html', html_content)
+
+zip_path
